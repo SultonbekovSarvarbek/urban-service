@@ -6,7 +6,7 @@ import { config } from '../config.js';
 import { pool } from '../db.js';
 import { AppError } from '../lib/errors.js';
 import { verifyInitData } from '../lib/tgauth.js';
-import { fmtDate } from '../lib/util.js';
+import { fmtDate, normalizeYear } from '../lib/util.js';
 import { attributeCustomer, setLang, upsertTelegramCustomer, type Customer } from '../services/customers.js';
 import { createRequest, previewCoverage, transition, type RequestStatus } from '../services/requests.js';
 import { confirmPayment, createPurchase, listCustomerSubscriptions } from '../services/subscriptions.js';
@@ -69,7 +69,7 @@ async function buildState(c: Customer): Promise<unknown> {
   }
 
   const subs = (await listCustomerSubscriptions(pool, c.id, true)).map((s) => ({
-    id: s.id, status: s.status, plate: s.plate, plan_ru: s.plan_name_ru, plan_uz: s.plan_name_uz,
+    id: s.id, status: s.status, plate: s.plate, year: s.year, plan_ru: s.plan_name_ru, plan_uz: s.plan_name_uz,
     until: fmtDate(s.ends_at), usable_from: fmtDate(s.usable_from),
   }));
 
@@ -131,10 +131,12 @@ export function registerMiniApp(app: FastifyInstance): void {
     return { ok: true };
   });
 
-  api<{ plan?: string; plate?: string }>('purchase', async (c, b) => {
+  api<{ plan?: string; plate?: string; year?: unknown }>('purchase', async (c, b) => {
     if (!c.phone) throw new AppError('phone_required');
-    const p = await createPurchase(c.id, String(b.plan ?? ''), String(b.plate ?? ''));
-    return { paymentId: p.paymentId, amount: p.amount, plate: p.plate, plan: p.planCode };
+    const year = normalizeYear(b.year);
+    if (!year) throw new AppError('bad_year'); // в Mini App год выпуска обязателен
+    const p = await createPurchase(c.id, String(b.plan ?? ''), String(b.plate ?? ''), { year });
+    return { paymentId: p.paymentId, amount: p.amount, plate: p.plate, year: p.year, plan: p.planCode };
   });
 
   api<{ paymentId?: number }>('pay', async (c, b) => {

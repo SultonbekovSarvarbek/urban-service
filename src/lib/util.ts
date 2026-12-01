@@ -14,6 +14,12 @@ export function normalizePlate(input: string): string | null {
   return plate.length >= 5 && plate.length <= 10 ? plate : null;
 }
 
+/** Год выпуска авто: от 1980 до следующего года. Возвращает null, если не похоже на год. */
+export function normalizeYear(input: unknown): number | null {
+  const n = typeof input === 'number' ? input : Number(String(input ?? '').trim() || NaN);
+  return Number.isInteger(n) && n >= 1980 && n <= new Date().getFullYear() + 1 ? n : null;
+}
+
 export function fmtMoney(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }

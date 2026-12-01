@@ -24,7 +24,7 @@ export const intOrNull = (v: unknown): number | null => {
 };
 const ERR_TEXT: Record<string, string> = {
   bad_phone: 'Неверный номер телефона', plate_taken: 'Госномер уже закреплён за другим клиентом',
-  already_subscribed: 'На это авто уже есть действующая подписка', bad_plate: 'Неверный госномер',
+  already_subscribed: 'На это авто уже есть действующая подписка', bad_plate: 'Неверный госномер', bad_year: 'Неверный год выпуска',
   freeze_limit: 'Превышен лимит дней заморозки', not_active: 'Подписка не активна', bad_days: 'Неверное число дней',
   reason_required: 'Нужно указать причину', bad_transition: 'Такой переход статуса недоступен',
   bad_code: 'Неверный код завершения', no_executor: 'Нужно выбрать исполнителя', bad_adjust: 'Недопустимая корректировка',
@@ -169,7 +169,7 @@ export function registerAdmin(app: FastifyInstance): void {
   getPage(app, '/admin/requests/:id', 'requests', async (req) => {
     const id = num(req.params.id);
     const r = (await pool.query(
-      `SELECT r.*, s.name_ru, s.list_price, c.full_name, c.phone, c.telegram_id, e.full_name AS ex_name, e.phone AS ex_phone, v.plate
+      `SELECT r.*, s.name_ru, s.list_price, c.full_name, c.phone, c.telegram_id, e.full_name AS ex_name, e.phone AS ex_phone, v.plate, v.year AS car_year
        FROM service_requests r JOIN services s ON s.id = r.service_id JOIN customers c ON c.id = r.customer_id
        LEFT JOIN executors e ON e.id = r.executor_id LEFT JOIN vehicles v ON v.id = r.vehicle_id WHERE r.id = $1`, [id])).rows[0];
     if (!r) return page('Заявка не найдена', '', req.user);
@@ -198,7 +198,7 @@ export function registerAdmin(app: FastifyInstance): void {
     const body = `<div class="row"><div class="card">
       <b>${esc(r.name_ru)}</b> ${badge(r.status)}<br>
       Клиент: ${link(`/admin/customers/${r.customer_id}`, r.full_name ?? 'без имени')} ${esc(r.phone ?? '')} ${r.telegram_id ? '(Telegram)' : ''}<br>
-      Авто: ${esc(r.plate ?? '—')}<br>
+      Авто: ${esc(r.plate ?? '—')}${r.car_year ? `, ${esc(r.car_year)} г.` : ''}<br>
       Канал: ${esc(r.channel)} · Создана: ${esc(fmtDateTime(r.created_at))}<br>
       Покрытие: ${r.covered ? `по подписке ${r.subscription_id ? link(`/admin/subscriptions/${r.subscription_id}`, '#' + r.subscription_id) : ''}` : `платно, ${fmtMoney(r.extra_charge)} сум`}<br>
       Геолокация: ${locHtml}<br>Адрес: ${esc(r.address ?? '—')}<br>Описание: ${esc(r.description ?? '—')}<br>
@@ -260,7 +260,7 @@ export function registerAdmin(app: FastifyInstance): void {
        WHERE r.customer_id = $1 ORDER BY r.id DESC LIMIT 50`, [id])).rows;
     const plans = (await pool.query('SELECT code, name_ru, price FROM plans WHERE is_active ORDER BY sort_order, price')).rows;
     const subCards = subs.map((s) => `<div class="card"><b>${link(`/admin/subscriptions/${s.id}`, `#${s.id} ${s.plan_name_ru}`)}</b> ${badge(s.status)}
-      авто ${esc(s.plate ?? '—')} · до ${esc(fmtDate(s.ends_at))} · оплачено ${fmtMoney(s.price_paid)}<br>
+      авто ${esc(s.plate ?? '—')}${s.year ? `, ${s.year} г.` : ''} · до ${esc(fmtDate(s.ends_at))} · оплачено ${fmtMoney(s.price_paid)}<br>
       ${s.balances.map((b) => esc(`${b.name_ru}: ${b.limit_count === null ? '∞' : `${Math.max(0, b.limit_count - b.used - b.reserved)}/${b.limit_count}`}`)).join(' · ')}</div>`).join('');
     const body = `<div class="card">${esc(c.full_name ?? 'без имени')} · ${esc(c.phone ?? 'нет телефона')} · ${c.telegram_id ? 'Telegram подключён' : 'без Telegram'} · язык ${esc(c.lang)}
       ${c.is_blocked ? ' · <b>заблокирован</b>' : ''}<br>
@@ -270,6 +270,7 @@ export function registerAdmin(app: FastifyInstance): void {
       <form method="post" action="/admin/customers/${id}/grant" class="card inline">
         <select name="plan">${plans.map((p) => opt(p.code, `${p.name_ru} (${fmtMoney(p.price)})`)).join('')}</select>
         <input name="plate" placeholder="Госномер" required>
+        <input name="year" placeholder="Год выпуска" inputmode="numeric" style="width:130px">
         <input name="price" placeholder="Цена (пусто = по тарифу, 0 = бесплатно)" style="width:280px">
         <button>Выдать (оплата принята)</button></form>
       <h2>Заявки</h2>${table(['№', 'Дата', 'Услуга', 'Покрытие', 'Статус'],
@@ -280,7 +281,7 @@ export function registerAdmin(app: FastifyInstance): void {
     const id = num(req.params.id);
     const price = intOrNull(req.body.price);
     const p = await createPurchase(id, String(req.body.plan), String(req.body.plate ?? ''),
-      { manual: true, ...(price !== null ? { priceOverride: price } : {}) });
+      { manual: true, year: req.body.year, ...(price !== null ? { priceOverride: price } : {}) });
     await confirmPayment(p.paymentId, `manual-${p.paymentId}`);
     return { to: `/admin/customers/${id}`, ok: 'Подписка выдана' };
   });

@@ -3,7 +3,7 @@ import { config } from '../config.js';
 import { pool, tx, type Db } from '../db.js';
 import { AppError } from '../lib/errors.js';
 import { emitSubscriptionActivated } from '../lib/hooks.js';
-import { normalizePlate } from '../lib/util.js';
+import { normalizePlate, normalizeYear } from '../lib/util.js';
 import { getNum } from './settings.js';
 
 export interface PurchaseResult {
@@ -12,30 +12,37 @@ export interface PurchaseResult {
   amount: number;
   planCode: string;
   plate: string;
+  year: number | null;
 }
 
 /**
  * Создаёт неоплаченную подписку и платёж. Если у клиента уже есть неоплаченная заявка
  * на тот же тариф и авто, она переиспользуется (чтобы не копить мусор).
- * priceOverride нужен для ручной выдачи из админки.
+ * priceOverride нужен для ручной выдачи из админки. year: год выпуска авто, сохраняется в карточке авто.
  */
 export async function createPurchase(
   customerId: number, planCode: string, plateRaw: string,
-  opts: { priceOverride?: number; manual?: boolean } = {},
+  opts: { priceOverride?: number; manual?: boolean; year?: unknown } = {},
 ): Promise<PurchaseResult> {
   return tx(async (c) => {
     const plan = (await c.query('SELECT * FROM plans WHERE code = $1 AND is_active', [planCode])).rows[0];
     if (!plan) throw new AppError('plan_not_found');
     const plate = normalizePlate(plateRaw);
     if (!plate) throw new AppError('bad_plate');
+    const yearGiven = opts.year !== undefined && opts.year !== null && opts.year !== '';
+    const year = yearGiven ? normalizeYear(opts.year) : null;
+    if (yearGiven && year === null) throw new AppError('bad_year');
 
     let vehicle = (await c.query('SELECT * FROM vehicles WHERE plate = $1', [plate])).rows[0];
     if (vehicle && vehicle.customer_id !== customerId) throw new AppError('plate_taken');
     if (!vehicle) {
       vehicle = (await c.query(
-        'INSERT INTO vehicles (customer_id, plate) VALUES ($1, $2) RETURNING *', [customerId, plate],
+        'INSERT INTO vehicles (customer_id, plate, year) VALUES ($1, $2, $3) RETURNING *', [customerId, plate, year],
       )).rows[0];
+    } else if (year !== null && vehicle.year !== year) {
+      vehicle = (await c.query('UPDATE vehicles SET year = $2 WHERE id = $1 RETURNING *', [vehicle.id, year])).rows[0];
     }
+    const result = { planCode, plate, year: (vehicle.year as number | null) ?? null };
 
     const live = (await c.query(
       `SELECT id FROM subscriptions WHERE vehicle_id = $1 AND status IN ('waiting','active','frozen') AND ends_at > now()`,
@@ -52,7 +59,7 @@ export async function createPurchase(
         [customerId, vehicle.id, plan.id],
       )).rows[0];
       if (pending) {
-        return { subscriptionId: pending.sid, paymentId: pending.pid, amount: price, planCode, plate };
+        return { subscriptionId: pending.sid, paymentId: pending.pid, amount: price, ...result };
       }
     }
 
@@ -66,7 +73,7 @@ export async function createPurchase(
        VALUES ($1, $2, $3, 'pending', $4, $5) RETURNING id`,
       [customerId, vehicle.id, plan.id, price, payment.id],
     )).rows[0];
-    return { subscriptionId: sub.id, paymentId: payment.id, amount: price, planCode, plate };
+    return { subscriptionId: sub.id, paymentId: payment.id, amount: price, ...result };
   });
 }
 
@@ -224,7 +231,7 @@ export async function adjustBalance(
 }
 
 export interface SubscriptionView {
-  id: number; status: string; plate: string | null; plan_code: string; plan_name_ru: string; plan_name_uz: string;
+  id: number; status: string; plate: string | null; year: number | null; plan_code: string; plan_name_ru: string; plan_name_uz: string;
   price_paid: number; starts_at: Date | null; ends_at: Date | null; usable_from: Date | null;
   max_freeze_days: number; frozen_days_used: number;
   balances: { code: string; name_ru: string; name_uz: string; limit_count: number | null; reserved: number; used: number }[];
@@ -232,7 +239,7 @@ export interface SubscriptionView {
 
 export async function listCustomerSubscriptions(c: Db, customerId: number, onlyLive = false): Promise<SubscriptionView[]> {
   const subs = (await c.query(
-    `SELECT s.id, s.status, v.plate, pl.code AS plan_code, pl.name_ru AS plan_name_ru, pl.name_uz AS plan_name_uz,
+    `SELECT s.id, s.status, v.plate, v.year, pl.code AS plan_code, pl.name_ru AS plan_name_ru, pl.name_uz AS plan_name_uz,
             s.price_paid, s.starts_at, s.ends_at, s.usable_from, pl.max_freeze_days, s.frozen_days_used
      FROM subscriptions s JOIN plans pl ON pl.id = s.plan_id LEFT JOIN vehicles v ON v.id = s.vehicle_id
      WHERE s.customer_id = $1 AND s.status <> 'pending'

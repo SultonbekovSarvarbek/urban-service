@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { pool } from '../db.js';
 import { AppError } from '../lib/errors.js';
 import { onRequestChange, onSubscriptionActivated, type RequestChange } from '../lib/hooks.js';
-import { esc, fmtDate, fmtMoney, normalizePlate } from '../lib/util.js';
+import { esc, fmtDate, fmtMoney, normalizePlate, normalizeYear } from '../lib/util.js';
 import {
   attributeCustomer, claimRolesByPhone, getRoles, linkPhone, setLang, upsertTelegramCustomer, type Customer,
 } from '../services/customers.js';
@@ -19,6 +19,7 @@ interface Ctx extends Context { cust: Customer; lang: Lang }
 
 type State =
   | { k: 'plate'; plan: string }
+  | { k: 'year'; plan: string; plate: string }
   | { k: 'loc'; service: string }
   | { k: 'confirm'; service: string; lat: number; lng: number }
   | { k: 'code'; requestId: number };
@@ -352,14 +353,25 @@ export function createBot(token: string): Bot<Ctx> {
     if (st?.k === 'plate') {
       const plate = normalizePlate(text);
       if (!plate) { await ctx.reply(t(ctx.lang, 'bad_plate')); return; }
+      states.set(uid, { k: 'year', plan: st.plan, plate });
+      await ctx.reply(t(ctx.lang, 'ask_year'));
+      return;
+    }
+    if (st?.k === 'year') {
+      const year = normalizeYear(text);
+      if (!year) { await ctx.reply(t(ctx.lang, 'bad_year')); return; }
       try {
-        const p = await createPurchase(ctx.cust.id, st.plan, plate);
+        const p = await createPurchase(ctx.cust.id, st.plan, st.plate, { year });
         states.delete(uid);
         const plan = (await pool.query('SELECT name_ru, name_uz FROM plans WHERE code = $1', [st.plan])).rows[0];
-        await ctx.reply(t(ctx.lang, 'pay_summary', { name: name(ctx.lang, plan), plate: p.plate, price: fmtMoney(p.amount) }), {
+        await ctx.reply(t(ctx.lang, 'pay_summary', { name: name(ctx.lang, plan), plate: p.plate, year, price: fmtMoney(p.amount) }), {
           reply_markup: new InlineKeyboard().text(t(ctx.lang, 'pay_test_btn'), `pay:${p.paymentId}`),
         });
-      } catch (e) { await ctx.reply(errText(ctx.lang, e)); }
+      } catch (e) {
+        // госномер занят или уже есть подписка: начинать нужно заново
+        states.delete(uid);
+        await sendMenu(ctx, errText(ctx.lang, e));
+      }
       return;
     }
     if (st?.k === 'code') {

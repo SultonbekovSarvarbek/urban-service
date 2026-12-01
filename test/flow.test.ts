@@ -84,6 +84,22 @@ describe('покупка и подписка', () => {
     await expectCode(createPurchase(c.id, 'standart', '01A222AA'), 'already_subscribed');
   });
 
+  test('год выпуска сохраняется в авто, обновляется при повторе и проверяется', async () => {
+    const c = await customer();
+    const year = async () => (await pool.query(`SELECT year FROM vehicles WHERE plate = '01Y555AA'`)).rows[0]?.year;
+    const p1 = await createPurchase(c.id, 'plus', '01Y555AA', { year: 2015 });
+    assert.equal(p1.year, 2015);
+    assert.equal(await year(), 2015);
+    const p2 = await createPurchase(c.id, 'plus', '01Y555AA', { year: '2018' });
+    assert.equal(p2.paymentId, p1.paymentId);
+    assert.equal(await year(), 2018);
+    assert.equal((await createPurchase(c.id, 'plus', '01Y555AA')).year, 2018); // без года прежний не затирается
+    for (const bad of [1979, new Date().getFullYear() + 2, 'abc', 2015.5]) {
+      await expectCode(createPurchase(c.id, 'plus', '01Y556AA', { year: bad }), 'bad_year');
+    }
+    assert.equal((await pool.query(`SELECT 1 FROM vehicles WHERE plate = '01Y556AA'`)).rowCount, 0);
+  });
+
   test('госномер чужого клиента занять нельзя', async () => {
     const a = await customer(); const b = await customer();
     await createPurchase(a.id, 'plus', '01A333AA');
