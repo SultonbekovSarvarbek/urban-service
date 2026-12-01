@@ -20,5 +20,25 @@ services:
       timeout: 3s
       retries: 10
 
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-urban}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-urban_service}
+      PORT: 3000
+      PUBLIC_URL: ${PUBLIC_URL:?задайте PUBLIC_URL в .env}
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      BOT_USERNAME: ${BOT_USERNAME:-}
+      DISPATCH_CHAT_ID: ${DISPATCH_CHAT_ID:-}
+      SESSION_SECRET: ${SESSION_SECRET:?задайте SESSION_SECRET в .env}
+      ADMIN_LOGIN: ${ADMIN_LOGIN:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-fake}
+    ports:
+      - "127.0.0.1:3000:3000"
+
 volumes:
   pgdata:

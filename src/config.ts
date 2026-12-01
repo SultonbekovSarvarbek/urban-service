@@ -14,6 +14,7 @@ export const config = {
   port,
   publicUrl: (env.PUBLIC_URL ?? `http://localhost:${port}`).replace(/\/$/, ''),
   botToken: env.BOT_TOKEN ?? '',
+  botUsername: (env.BOT_USERNAME ?? '').replace(/^@/, ''),
   dispatchChatId: env.DISPATCH_CHAT_ID ? Number(env.DISPATCH_CHAT_ID) : null,
   sessionSecret,
   adminLogin: env.ADMIN_LOGIN ?? '',
