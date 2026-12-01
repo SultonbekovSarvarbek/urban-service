@@ -24,7 +24,7 @@ export const intOrNull = (v: unknown): number | null => {
 };
 const ERR_TEXT: Record<string, string> = {
   bad_phone: 'Неверный номер телефона', plate_taken: 'Госномер уже закреплён за другим клиентом',
-  already_subscribed: 'На это авто уже есть действующая подписка', bad_plate: 'Неверный госномер', bad_year: 'Неверный год выпуска',
+  already_subscribed: 'На это авто уже есть действующая подписка', bad_plate: 'Неверный госномер: нужен формат 01 A123BC', bad_year: 'Неверный год выпуска',
   freeze_limit: 'Превышен лимит дней заморозки', not_active: 'Подписка не активна', bad_days: 'Неверное число дней',
   reason_required: 'Нужно указать причину', bad_transition: 'Такой переход статуса недоступен',
   bad_code: 'Неверный код завершения', no_executor: 'Нужно выбрать исполнителя', bad_adjust: 'Недопустимая корректировка',
@@ -269,7 +269,7 @@ export function registerAdmin(app: FastifyInstance): void {
       <h2>Выдать подписку вручную</h2>
       <form method="post" action="/admin/customers/${id}/grant" class="card inline">
         <select name="plan">${plans.map((p) => opt(p.code, `${p.name_ru} (${fmtMoney(p.price)})`)).join('')}</select>
-        <input name="plate" placeholder="Госномер" required>
+        <input name="plate" placeholder="Госномер 01 A123BC" required>
         <input name="year" placeholder="Год выпуска" inputmode="numeric" style="width:130px">
         <input name="price" placeholder="Цена (пусто = по тарифу, 0 = бесплатно)" style="width:280px">
         <button>Выдать (оплата принята)</button></form>

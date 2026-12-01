@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { pool } from '../db.js';
 import { AppError } from '../lib/errors.js';
 import { onRequestChange, onSubscriptionActivated, type RequestChange } from '../lib/hooks.js';
-import { esc, fmtDate, fmtMoney, normalizePlate, normalizeYear } from '../lib/util.js';
+import { esc, fmtDate, fmtMoney, fmtPlate, normalizePlate, normalizeYear } from '../lib/util.js';
 import {
   attributeCustomer, claimRolesByPhone, getRoles, linkPhone, setLang, upsertTelegramCustomer, type Customer,
 } from '../services/customers.js';
@@ -81,7 +81,7 @@ async function showMySubs(ctx: Ctx): Promise<void> {
       : t(ctx.lang, 'bal_limit', { name: name(ctx.lang, b), left: Math.max(0, b.limit_count - b.used - b.reserved), limit: b.limit_count })).join('\n');
     await ctx.reply(t(ctx.lang, 'my_sub', {
       name: name(ctx.lang, { name_ru: s.plan_name_ru, name_uz: s.plan_name_uz }),
-      plate: s.plate ?? '-', status: st, until: fmtDate(s.ends_at), balances,
+      plate: fmtPlate(s.plate) || '-', status: st, until: fmtDate(s.ends_at), balances,
     }));
   }
 }
@@ -364,7 +364,7 @@ export function createBot(token: string): Bot<Ctx> {
         const p = await createPurchase(ctx.cust.id, st.plan, st.plate, { year });
         states.delete(uid);
         const plan = (await pool.query('SELECT name_ru, name_uz FROM plans WHERE code = $1', [st.plan])).rows[0];
-        await ctx.reply(t(ctx.lang, 'pay_summary', { name: name(ctx.lang, plan), plate: p.plate, year, price: fmtMoney(p.amount) }), {
+        await ctx.reply(t(ctx.lang, 'pay_summary', { name: name(ctx.lang, plan), plate: fmtPlate(p.plate), year, price: fmtMoney(p.amount) }), {
           reply_markup: new InlineKeyboard().text(t(ctx.lang, 'pay_test_btn'), `pay:${p.paymentId}`),
         });
       } catch (e) {
@@ -412,7 +412,7 @@ function registerNotifications(b: Bot<Ctx>): void {
        WHERE s.id = $1`, [subscriptionId])).rows[0];
     if (!s) return;
     const lang = s.lang as Lang;
-    let text = t(lang, 'paid_ok', { name: name(lang, s), plate: s.plate ?? '-', until: fmtDate(s.ends_at) });
+    let text = t(lang, 'paid_ok', { name: name(lang, s), plate: fmtPlate(s.plate) || '-', until: fmtDate(s.ends_at) });
     if (s.status === 'waiting') text += `\n${t(lang, 'paid_wait', { from: fmtDate(s.usable_from) })}`;
     await safeSend(s.telegram_id, text);
     if (s.op_tg && s.price_paid > 0) {

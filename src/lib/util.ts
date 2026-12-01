@@ -8,10 +8,24 @@ export function normalizePhone(input: string): string | null {
   return null;
 }
 
-/** Госномер: верхний регистр, только буквы и цифры, 5-10 символов. */
+// Кириллические буквы, которые выглядят как латинские: люди часто набирают номер в русской раскладке.
+const CYR_TO_LAT: Record<string, string> = {
+  А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', У: 'Y', Х: 'X',
+};
+
+/**
+ * Госномер формата 00 X000XX (регион, буква, три цифры, две буквы), например 01 A123BC.
+ * Хранится без пробелов латиницей: 01A123BC. Возвращает null, если формат не подходит.
+ */
 export function normalizePlate(input: string): string | null {
-  const plate = input.toUpperCase().replace(/[^0-9A-ZА-Я]/g, '');
-  return plate.length >= 5 && plate.length <= 10 ? plate : null;
+  const plate = input.toUpperCase().replace(/[АВЕКМНОРСТУХ]/g, (ch) => CYR_TO_LAT[ch] ?? ch).replace(/[\s\-_.]/g, '');
+  return /^\d{2}[A-Z]\d{3}[A-Z]{2}$/.test(plate) ? plate : null;
+}
+
+/** Госномер для показа: 01A123BC → 01 A123BC. Номера другого вида возвращаются как есть. */
+export function fmtPlate(plate: string | null | undefined): string {
+  if (!plate) return '';
+  return /^\d{2}[A-Z]\d{3}[A-Z]{2}$/.test(plate) ? `${plate.slice(0, 2)} ${plate.slice(2)}` : plate;
 }
 
 /** Год выпуска авто: от 1980 до следующего года. Возвращает null, если не похоже на год. */

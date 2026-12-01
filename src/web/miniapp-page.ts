@@ -136,7 +136,7 @@ ru: {
   cancel_req:'Отменить заявку', cancel_confirm:'Отменить заявку?', ok:'Понятно',
   months:'{n} мес.', unlimited:'без ограничений', times:'{n} раз', buy:'Оформить',
   plate_label:'Госномер автомобиля', year_label:'Год выпуска', plate_hint:'Подписка действует на один автомобиль.', cont:'Продолжить',
-  plate_needed:'Введите госномер.', year_needed:'Введите год выпуска, например 2019.',
+  plate_needed:'Введите госномер в формате 01 A123BC.', year_needed:'Введите год выпуска, например 2019.',
   sum_plan:'Тариф', sum_term:'Срок', sum_car:'Авто', sum_total:'К оплате',
   pay_test:'Оплатить (тест)', pay_soon:'Онлайн-оплата скоро будет доступна.',
   paid_title:'Подписка оформлена', done:'Готово',
@@ -168,7 +168,7 @@ uz: {
   cancel_req:'Arizani bekor qilish', cancel_confirm:'Ariza bekor qilinsinmi?', ok:'Tushunarli',
   months:'{n} oy', unlimited:'cheklovsiz', times:'{n} marta', buy:'Rasmiylashtirish',
   plate_label:'Avtomobil davlat raqami', year_label:'Ishlab chiqarilgan yili', plate_hint:'Obuna bitta avtomobil uchun amal qiladi.', cont:'Davom etish',
-  plate_needed:'Davlat raqamini kiriting.', year_needed:'Ishlab chiqarilgan yilni kiriting, masalan 2019.',
+  plate_needed:'Davlat raqamini 01 A123BC formatida kiriting.', year_needed:'Ishlab chiqarilgan yilni kiriting, masalan 2019.',
   sum_plan:'Tarif', sum_term:'Muddat', sum_car:'Avto', sum_total:'To‘lov',
   pay_test:'To‘lash (test)', pay_soon:'Onlayn to‘lov tez orada ishga tushadi.',
   paid_title:'Obuna rasmiylashtirildi', done:'Tayyor',
@@ -182,6 +182,19 @@ function T(key, p){
   return s.replace(/\{(\w+)\}/g, function(_, k){ return p && p[k] != null ? p[k] : ''; });
 }
 function nm(o){ return lang === 'uz' ? o.name_uz : o.name_ru; }
+var CYR = { 'А':'A','В':'B','Е':'E','К':'K','М':'M','Н':'H','О':'O','Р':'P','С':'C','Т':'T','У':'Y','Х':'X' };
+// Госномер 00 X000XX: оставляем только подходящие по позиции символы и ставим пробел после региона.
+function plateRaw(v){
+  var src = String(v || '').toUpperCase().replace(/[АВЕКМНОРСТУХ]/g, function(ch){ return CYR[ch]; }).replace(/[^0-9A-Z]/g, '');
+  var out = '', i, ch, digit;
+  for (i = 0; i < src.length && out.length < 8; i++) {
+    ch = src.charAt(i); digit = ch >= '0' && ch <= '9';
+    if ((out.length === 2 || out.length >= 6) ? !digit : digit) out += ch;
+  }
+  return out;
+}
+function plateFmt(v){ var r = plateRaw(v); return r.length > 2 ? r.slice(0, 2) + ' ' + r.slice(2) : r; }
+function plateShow(p){ return /^\d{2}[A-Z]\d{3}[A-Z]{2}$/.test(p || '') ? p.slice(0, 2) + ' ' + p.slice(2) : (p || ''); }
 function money(n){ return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 
 function h(tag, attrs){
@@ -345,7 +358,7 @@ function subsBlock(){
   return h('div', { class: 'card' }, S.subs.map(function(s, i){
     var extra = s.status === 'waiting' ? T('st_waiting', { from: s.usable_from }) : s.status === 'frozen' ? T('st_frozen') : T('until', { until: s.until });
     return h('div', { class: 'sub', style: i ? 'margin-top:8px' : null },
-      h('b', { text: (lang === 'uz' ? s.plan_uz : s.plan_ru) + (s.plate ? ' · ' + s.plate : '') + (s.year ? ' · ' + s.year : '') }),
+      h('b', { text: (lang === 'uz' ? s.plan_uz : s.plan_ru) + (s.plate ? ' · ' + plateShow(s.plate) : '') + (s.year ? ' · ' + s.year : '') }),
       h('span', { class: 'hint', text: extra }));
   }));
 }
@@ -454,8 +467,8 @@ function selPlan(){ return S.plans.filter(function(x){ return x.code === sel; })
 function viewPlate(){
   var p = selPlan();
   if (!p) { view = 'plans'; return viewPlans(); }
-  var inp = h('input', { class: 'plate', maxlength: 12, placeholder: '01A123BC', autocapitalize: 'characters', autocomplete: 'off',
-    oninput: function(e){ plate = e.target.value; } });
+  var inp = h('input', { class: 'plate', maxlength: 9, placeholder: '01 A123BC', autocapitalize: 'characters', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false',
+    oninput: function(e){ plate = e.target.value = plateFmt(e.target.value); } });
   inp.value = plate;
   var yr = h('input', { class: 'plate', maxlength: 4, placeholder: '2019', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off',
     oninput: function(e){ carYear = e.target.value = e.target.value.replace(/\D/g, ''); } });
@@ -472,11 +485,11 @@ function viewPlate(){
 }
 function submitPlate(){
   if (busy) return;
-  if (plate.trim().length < 5) { toast(T('plate_needed')); return; }
+  if (plateRaw(plate).length !== 8) { toast(T('plate_needed')); return; }
   var y = Number(carYear);
   if (carYear.length !== 4 || y < 1980 || y > new Date().getFullYear() + 1) { toast(T('year_needed')); return; }
   busy = true; render();
-  api('purchase', { plan: sel, plate: plate, year: y }).then(function(r){ busy = false; purchase = r; go('summary'); },
+  api('purchase', { plan: sel, plate: plateRaw(plate), year: y }).then(function(r){ busy = false; purchase = r; go('summary'); },
     function(e){ busy = false; haptic('error'); render(); toast(e.message); });
 }
 function viewSummary(){
@@ -488,7 +501,7 @@ function viewSummary(){
     h('div', { class: 'card' },
       h('div', { class: 'kv' }, h('span', { text: T('sum_plan') }), h('span', { text: nm(p) })),
       h('div', { class: 'kv' }, h('span', { text: T('sum_term') }), h('span', { text: T('months', { n: p.months }) })),
-      h('div', { class: 'kv' }, h('span', { text: T('sum_car') }), h('span', { text: purchase.plate + (purchase.year ? ', ' + purchase.year : '') })),
+      h('div', { class: 'kv' }, h('span', { text: T('sum_car') }), h('span', { text: plateShow(purchase.plate) + (purchase.year ? ', ' + purchase.year : '') })),
       h('div', { class: 'kv' }, h('span', { text: T('sum_total') }), h('span', { text: money(purchase.amount) + ' ' + T('sum') }))),
     fake
       ? h('button', { class: 'btn', disabled: busy, text: '💳 ' + T('pay_test'), onclick: pay })
@@ -507,7 +520,7 @@ function viewPaid(){
   return h('div', { class: 'card center' },
     h('div', { class: 'big', text: '✅' }),
     h('h2', { text: T('paid_title') }),
-    h('p', { class: 'hint', text: (p ? nm(p) : '') + (purchase ? ' · ' + purchase.plate : '') }),
+    h('p', { class: 'hint', text: (p ? nm(p) : '') + (purchase ? ' · ' + plateShow(purchase.plate) : '') }),
     h('button', { class: 'btn', text: T('done'), onclick: function(){ purchase = null; go('help'); } }));
 }
 
