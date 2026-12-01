@@ -7,6 +7,10 @@ export const MINIAPP_PAGE = String.raw`<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Urban Service</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<!-- Шрифт грузится в фоне и не задерживает открытие: до загрузки текст показывается системным шрифтом. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{
   --bg:var(--tg-theme-secondary-bg-color,#f1f2f5);
@@ -23,23 +27,24 @@ export const MINIAPP_PAGE = String.raw`<!doctype html>
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
-body{font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);
+body{font:500 16px/1.45 Manrope,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-variant-numeric:tabular-nums;
   padding:0 16px calc(24px + env(safe-area-inset-bottom));overflow-x:hidden}
 #root{max-width:520px;margin:0 auto}
 header{display:flex;align-items:center;justify-content:space-between;padding:14px 0 10px}
-header b{font-size:19px;letter-spacing:.2px}
+header b{font-size:20px;font-weight:800;letter-spacing:-.3px}
 .lang{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .lang button{font:inherit;font-size:13px;font-weight:600;padding:5px 10px;border:0;background:transparent;color:var(--hint)}
 .lang button.on{background:var(--accent);color:var(--on-accent)}
 .tabs{display:flex;background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px}
-.tabs button{flex:1;font:inherit;font-weight:600;padding:10px 6px;border:0;border-radius:9px;background:transparent;color:var(--hint)}
+.tabs button{flex:1;font:inherit;font-weight:700;padding:10px 6px;border:0;border-radius:9px;background:transparent;color:var(--hint)}
 .tabs button.on{background:var(--accent);color:var(--on-accent)}
 .card{background:var(--card);border-radius:14px;padding:16px;margin-bottom:12px}
-h2{font-size:18px;margin:0 0 10px}
-h3{font-size:15px;margin:18px 4px 8px;color:var(--hint);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+h2{font-size:19px;font-weight:800;letter-spacing:-.2px;margin:0 0 10px}
+h3{font-size:13px;margin:18px 4px 8px;color:var(--hint);font-weight:700;text-transform:uppercase;letter-spacing:.8px}
 p{margin:0 0 10px}
 .hint{color:var(--hint);font-size:14px}
-.btn{display:block;width:100%;font:inherit;font-size:17px;font-weight:600;padding:14px 16px;border:0;border-radius:12px;
+.btn{display:block;width:100%;font:inherit;font-size:17px;font-weight:700;padding:14px 16px;border:0;border-radius:12px;
   background:var(--accent);color:var(--on-accent);text-align:center;text-decoration:none}
 .btn[disabled]{opacity:.55}
 .btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
@@ -70,8 +75,8 @@ input.plate{font-size:22px;font-weight:700;letter-spacing:2px;text-transform:upp
 .loc button{margin-left:auto;font:inherit;font-size:14px;font-weight:600;border:0;background:transparent;color:var(--accent);padding:4px}
 @keyframes pulse{50%{opacity:.25}}
 .plan .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.plan .nm{font-size:20px;font-weight:700}
-.plan .price{font-size:18px;font-weight:700;white-space:nowrap}
+.plan .nm{font-size:22px;font-weight:800;letter-spacing:-.3px}
+.plan .price{font-size:18px;font-weight:800;white-space:nowrap}
 .plan ul{list-style:none;margin:10px 0 14px;padding:0}
 .plan li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:15px;border-bottom:1px dashed var(--line)}
 .plan li:last-child{border-bottom:0}
@@ -80,7 +85,7 @@ input.plate{font-size:22px;font-weight:700;letter-spacing:2px;text-transform:upp
 .kv:last-of-type{border-bottom:0}
 .kv span:first-child{color:var(--hint)}
 .kv span:last-child{font-weight:600;text-align:right}
-.status{font-size:18px;font-weight:700;margin:2px 0 12px}
+.status{font-size:20px;font-weight:800;letter-spacing:-.2px;margin:2px 0 12px}
 .steps{display:flex;gap:6px;margin-bottom:14px}
 .steps i{flex:1;height:5px;border-radius:3px;background:var(--line)}
 .steps i.on{background:var(--accent)}
