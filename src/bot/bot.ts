@@ -13,7 +13,8 @@ import {
   createRequest, previewCoverage, rateRequest, transition, type RequestRow, type RequestStatus,
 } from '../services/requests.js';
 import { confirmPayment, createPurchase, listCustomerSubscriptions } from '../services/subscriptions.js';
-import { allT, name, t, type Lang } from './i18n.js';
+// t здесь экранирует подставляемые значения (сообщения идут как HTML); rawT нужен для подписей кнопок
+import { allT, name, safe, t as rawT, th as t, type Lang } from './i18n.js';
 
 interface Ctx extends Context { cust: Customer; lang: Lang }
 
@@ -64,7 +65,7 @@ async function showPlans(ctx: Ctx): Promise<void> {
     'SELECT code, name_ru, name_uz, duration_months, price FROM plans WHERE is_active ORDER BY sort_order, price')).rows;
   const kb = new InlineKeyboard();
   for (const p of plans) {
-    kb.text(t(ctx.lang, 'plan_line', { name: name(ctx.lang, p), months: p.duration_months, price: fmtMoney(p.price) }), `plan:${p.code}`).row();
+    kb.text(rawT(ctx.lang, 'plan_line', { name: name(ctx.lang, p), months: p.duration_months, price: fmtMoney(p.price) }), `plan:${p.code}`).row();
   }
   await ctx.reply(t(ctx.lang, 'choose_plan'), { reply_markup: kb });
 }
@@ -81,7 +82,7 @@ async function showMySubs(ctx: Ctx): Promise<void> {
       : t(ctx.lang, 'bal_limit', { name: name(ctx.lang, b), left: Math.max(0, b.limit_count - b.used - b.reserved), limit: b.limit_count })).join('\n');
     await ctx.reply(t(ctx.lang, 'my_sub', {
       name: name(ctx.lang, { name_ru: s.plan_name_ru, name_uz: s.plan_name_uz }),
-      plate: fmtPlate(s.plate) || '-', status: st, until: fmtDate(s.ends_at), balances,
+      plate: fmtPlate(s.plate) || '-', status: st, until: fmtDate(s.ends_at), balances: safe(balances),
     }));
   }
 }
@@ -176,6 +177,14 @@ export function createBot(token: string): Bot<Ctx> {
 
   b.catch((err) => console.error('[bot:error]', err.error));
 
+  // Все тексты отправляются как HTML (жирный, моноширинный); превью ссылок в сообщениях отключено.
+  b.api.config.use((prev, method, payload, signal) => {
+    const p = payload as Record<string, unknown>;
+    if (['sendMessage', 'editMessageText', 'sendPhoto'].includes(method) && p.parse_mode === undefined) p.parse_mode = 'HTML';
+    if (method === 'sendMessage' && p.link_preview_options === undefined) p.link_preview_options = { is_disabled: true };
+    return prev(method, payload, signal);
+  });
+
   // Только личные чаты; грузим клиента.
   b.use(async (ctx, next) => {
     if (ctx.chat?.type !== 'private' || !ctx.from || ctx.from.is_bot) return;
@@ -240,7 +249,7 @@ export function createBot(token: string): Bot<Ctx> {
         : t(ctx.lang, 'svc_limit', { name: name(ctx.lang, r), n: r.limit_count }))).join('\n');
     states.set(ctx.from.id, { k: 'plate', plan: code });
     await ctx.reply(t(ctx.lang, 'plan_pick', {
-      name: name(ctx.lang, plan), months: plan.duration_months, price: fmtMoney(plan.price), services: lines,
+      name: name(ctx.lang, plan), months: plan.duration_months, price: fmtMoney(plan.price), services: safe(lines),
     }), { reply_markup: { remove_keyboard: true } });
   });
 
